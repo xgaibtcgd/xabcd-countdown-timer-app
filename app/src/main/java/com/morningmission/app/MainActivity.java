@@ -11,6 +11,7 @@ import android.media.MediaPlayer;
 import android.media.SoundPool;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
@@ -31,8 +32,12 @@ import android.widget.Toast;
  * classes. What used to be one 407-line file containing an activity, an entire UI and the
  * PIN cryptography is now this plus a package of focused classes.
  *
- * <p>The kid lock and the PIN are unchanged from the shipped build, on purpose: a visual
- * release is not the place to alter the gate that keeps a child inside the app.
+ * <p>The grown-up gate: a two-second hold on the lock (see {@link ScreenAdventure} and
+ * {@link ScreenGrownUps}), then the {@link PinPad}, which opens as soon as the last digit
+ * is right. After a right PIN the app remembers the grown-up for
+ * {@link #GROWN_UP_MEMORY_MS}, so Grown-Ups, Edit Routine and the Kid Lock row do not ask
+ * again straight away. Locking kid mode forgets the grown-up at once, so a child can never
+ * walk through a door a grown-up opened before the morning started.
  */
 public final class MainActivity extends Activity {
 
@@ -43,6 +48,11 @@ public final class MainActivity extends Activity {
     private DevicePolicyManager devicePolicy;
     private ComponentName adminComponent;
     private boolean kidLocked;
+
+    /** How long a right PIN is remembered for. */
+    static final long GROWN_UP_MEMORY_MS = 5 * 60_000L;
+    /** {@link SystemClock#elapsedRealtime} until which the grown-up is remembered. */
+    private long grownUpUntil;
 
     private MediaPlayer victoryPlayer;
     /** The title-screen loop. Held open while Home is showing, released otherwise. */
@@ -106,6 +116,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        // A grown-up who left the app has walked away from it: ask again next time.
+        forgetGrownUp();
         releaseVictory();
         releaseTitleMusic();
         super.onStop();
@@ -368,6 +380,7 @@ public final class MainActivity extends Activity {
     boolean isKidLocked() { return kidLocked; }
 
     void startKidMode() {
+        forgetGrownUp();
         if (!PinSecurity.hasPin(prefs)) {
             showCreatePin();
             return;
@@ -484,28 +497,22 @@ public final class MainActivity extends Activity {
     }
 
     private void askForPin(String title, String message, Runnable onSuccess) {
-        LinearLayout box = dialogBox();
-        box.addView(label(message, 16));
-        EditText pin = pinField("PIN");
-        box.addView(pin);
+        if (grownUpRemembered()) {
+            onSuccess.run();
+            return;
+        }
+        PinPad.show(this, prefs, title, message, () -> {
+            grownUpUntil = SystemClock.elapsedRealtime() + GROWN_UP_MEMORY_MS;
+            onSuccess.run();
+        });
+    }
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(box)
-                .setPositiveButton("Continue", null)
-                .setNegativeButton("Cancel", null)
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    if (PinSecurity.verify(prefs, pin.getText().toString())) {
-                        dialog.dismiss();
-                        onSuccess.run();
-                    } else {
-                        pin.setError("Incorrect PIN");
-                        pin.setText("");
-                    }
-                }));
-        dialog.show();
+    private boolean grownUpRemembered() {
+        return grownUpUntil != 0L && SystemClock.elapsedRealtime() < grownUpUntil;
+    }
+
+    private void forgetGrownUp() {
+        grownUpUntil = 0L;
     }
 
     // --------------------------------------------------------------- task dialogs

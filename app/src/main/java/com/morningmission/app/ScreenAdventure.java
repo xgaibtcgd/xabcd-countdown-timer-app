@@ -14,6 +14,14 @@ final class ScreenAdventure extends Screen {
 
     private final RectF scratch = new RectF();
 
+    /** How long a grown-up holds the lock chip to reach the PIN pad. */
+    static final float HOLD_SECONDS = 2f;
+    /** Seconds the lock chip has been held, easing back to 0 when let go. */
+    private float lockHeld;
+    private boolean unlockPending;
+    /** The current press on the lock already reached the PIN pad; its release is not a tap. */
+    private boolean heldThrough;
+
     /** This morning's way to the chest. See {@link Route}. */
     private final Route route = new Route();
 
@@ -122,6 +130,8 @@ final class ScreenAdventure extends Screen {
     }
 
     @Override void onEnter() {
+        lockHeld = 0f;
+        heldThrough = false;
         burstedThrough = view.engine.collectedCount();
         prizeOpened = view.engine.atPrize();
         prizeRemaining = 0f;
@@ -188,7 +198,7 @@ final class ScreenAdventure extends Screen {
         // sky; neither belongs across the task card or the button under it.
         view.particles.draw(c);
 
-        drawTopBar(c, layout, theme);
+        drawTopBar(c, layout, theme, dt);
         drawMute(c, layout, theme);
         drawClock(c, layout, theme, engine);
         drawTally(c, layout, theme, engine);
@@ -309,6 +319,7 @@ final class ScreenAdventure extends Screen {
      * lost by taking it.
      */
     @Override boolean onPressDown(int id, int data, float x, float y) {
+        if (id == R_BACK) heldThrough = false;
         if (id != R_ROUTE) return false;
         // Not through the paused veil: it says "Tap play to carry on", and a buddy
         // barking from behind it is answering a different question.
@@ -697,9 +708,49 @@ final class ScreenAdventure extends Screen {
                              layout.advScene.height() * 0.95f, burstPalette);
     }
 
-    private void drawTopBar(Canvas c, Layout layout, BuddyTheme theme) {
-        Icons.glyphChip(c, Art.GLYPH_CHEVRON_LEFT, layout.advBack, 0xEAFFFFFF,
-                        theme.ink, view.pressOn(R_BACK));
+    /**
+     * The way out: a lock chip that has to be held for {@link #HOLD_SECONDS}, with a ring
+     * that fills while it is held, before the PIN pad appears. A child's quick taps do
+     * nothing but say so. It replaced a back chevron that opened the PIN prompt on a tap.
+     */
+    private void drawLockChip(Canvas c, Layout layout, BuddyTheme theme, float dt) {
+        RectF box = layout.advBack;
+        float press = view.pressOn(R_BACK);
+        boolean holding = press > 0.1f;
+        lockHeld = holding ? Math.min(HOLD_SECONDS, lockHeld + dt)
+                           : Math.max(0f, lockHeld - dt * 2.4f);
+        float fraction = lockHeld / HOLD_SECONDS;
+
+        Icons.glyphChip(c, Art.GLYPH_LOCK, box, 0xEAFFFFFF, theme.ink, press);
+        if (fraction > 0.001f) {
+            float size = Math.min(box.width(), box.height());
+            float cy = box.centerY() + size * 0.06f * Theme.clamp(press, 0f, 1f);
+            float radius = size * 0.5f + size * 0.07f;
+            Paint stroke = Theme.STROKE;
+            stroke.setShader(null);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(size * 0.10f);
+            stroke.setColor(theme.primary);
+            scratch.set(box.centerX() - radius, cy - radius,
+                        box.centerX() + radius, cy + radius);
+            c.drawArc(scratch, -90f, 360f * fraction, false, stroke);
+        }
+
+        if (lockHeld >= HOLD_SECONDS && !unlockPending) {
+            lockHeld = 0f;
+            heldThrough = true;
+            // Posted rather than called: showing a dialog from inside onDraw re-enters
+            // the view hierarchy mid-frame.
+            unlockPending = true;
+            view.post(() -> {
+                unlockPending = false;
+                view.activity.requestParentUnlock();
+            });
+        }
+    }
+
+    private void drawTopBar(Canvas c, Layout layout, BuddyTheme theme, float dt) {
+        drawLockChip(c, layout, theme, dt);
         Icons.glyphChip(c, view.engine.isPaused() ? Art.GLYPH_PLAY : Art.GLYPH_PAUSE,
                         layout.advPause, 0xEAFFFFFF, theme.ink, view.pressOn(R_PAUSE));
 
@@ -877,9 +928,11 @@ final class ScreenAdventure extends Screen {
     @Override void onRegion(int id, int data) {
         switch (id) {
             case R_BACK:
-                // Leaving the adventure is a parent action: it is the same gate as
-                // unlocking kid mode, never a plain back.
-                view.activity.requestParentUnlock();
+                // Leaving the adventure is a parent action, reached by holding the lock
+                // (see drawLockChip). A tap must still say so rather than look broken;
+                // the release of a hold that already got there is not a tap.
+                if (heldThrough) heldThrough = false;
+                else view.activity.toast("Grown-ups: hold the lock for 2 seconds.");
                 break;
             case R_PAUSE:
                 if (view.engine.isPaused()) view.engine.resume();

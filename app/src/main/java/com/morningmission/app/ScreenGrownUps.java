@@ -34,12 +34,14 @@ final class ScreenGrownUps extends Screen {
     };
 
     /** How long the unlock panel must be held. */
-    private static final float HOLD_SECONDS = 3f;
+    private static final float HOLD_SECONDS = ScreenAdventure.HOLD_SECONDS;
 
     private final RectF scratch = new RectF();
     private float scroll;
     private float held;
     private boolean unlockPending;
+    /** The current press on the panel already reached the PIN pad; its release is not a tap. */
+    private boolean heldThrough;
 
     ScreenGrownUps(MorningView view) {
         super(view);
@@ -47,6 +49,7 @@ final class ScreenGrownUps extends Screen {
 
     @Override void onEnter() {
         held = 0f;
+        heldThrough = false;
     }
 
     @Override void layout(Layout layout, HitMap hits) {
@@ -143,7 +146,7 @@ final class ScreenGrownUps extends Screen {
         }
     }
 
-    /** Hold the panel for three seconds to reach the PIN prompt. */
+    /** Hold the panel for two seconds to reach the PIN pad, the same hold as the countdown's lock. */
     private void drawUnlockPanel(Canvas c, Layout layout, BuddyTheme theme, float dt) {
         RectF panel = layout.guPanel;
         Theme.card(c, panel, panel.height() * 0.16f, Theme.mix(theme.light, 0xFFFFFFFF, 0.35f));
@@ -174,12 +177,13 @@ final class ScreenGrownUps extends Screen {
         Icons.glyph(c, Art.GLYPH_LOCK, bead.centerX(), bead.centerY(), radius * 0.86f,
                     theme.ink);
 
-        Theme.textCentered(c, fraction > 0.02f ? "Keep holding..." : "Hold for 3 seconds to unlock",
+        Theme.textCentered(c, fraction > 0.02f ? "Keep holding..." : "Hold for 2 seconds to unlock",
                            panel.centerX(), panel.bottom - panel.height() * 0.16f,
                            Theme.B1, theme.ink, Paint.Align.CENTER, true);
 
         if (held >= HOLD_SECONDS && !unlockPending) {
             held = 0f;
+            heldThrough = true;
             // Posted rather than called: showing a dialog from inside onDraw re-enters
             // the view hierarchy mid-frame.
             unlockPending = true;
@@ -188,6 +192,11 @@ final class ScreenGrownUps extends Screen {
                 view.activity.requestParentUnlock();
             });
         }
+    }
+
+    @Override boolean onPressDown(int id, int data, float x, float y) {
+        if (id == R_UNLOCK) heldThrough = false;
+        return false;
     }
 
     @Override boolean onScroll(float dy) {
@@ -203,8 +212,9 @@ final class ScreenGrownUps extends Screen {
         }
         if (id == R_UNLOCK) {
             // The panel responds to a hold, not a tap, but a tap must still say so
-            // rather than appearing broken.
-            view.activity.toast("Keep holding the lock for three seconds.");
+            // rather than appearing broken. The release of a hold that got there is not one.
+            if (heldThrough) heldThrough = false;
+            else view.activity.toast("Keep holding the lock for 2 seconds.");
             return;
         }
         if (id != R_ROW) return;

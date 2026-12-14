@@ -12,9 +12,13 @@ import javax.crypto.spec.PBEKeySpec;
 /**
  * The grown-ups PIN.
  *
- * <p>Moved out of MainActivity unchanged during the visual rewrite, and deliberately not
- * touched otherwise. PBKDF2-HMAC-SHA256, a random 16-byte salt, 120,000 iterations, a
- * 256-bit result, and a constant-time comparison. The PIN itself is never stored.
+ * <p>PBKDF2-HMAC-SHA256, a random 16-byte salt, 120,000 iterations, a 256-bit result,
+ * and a constant-time comparison. The PIN itself is never stored.
+ *
+ * <p>Its length is, as {@code pin_len}, so {@link PinPad} can open the moment the last
+ * digit is typed instead of waiting for a Continue tap. A PIN saved before that key
+ * existed has no length on record; the pad works it out the first time it is entered.
+ * The hash and salt, and so every existing PIN, are unchanged.
  */
 final class PinSecurity {
 
@@ -36,10 +40,22 @@ final class PinSecurity {
             prefs.edit()
                  .putString("pin_salt", Base64.getEncoder().encodeToString(salt))
                  .putString("pin_hash", Base64.getEncoder().encodeToString(hash))
+                 .putInt("pin_len", pin.length())
                  .apply();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /** The PIN's length, or 0 when it was saved before the length was recorded. */
+    static int pinLength(SharedPreferences prefs) {
+        int length = prefs.getInt("pin_len", 0);
+        return length >= 4 && length <= 6 ? length : 0;
+    }
+
+    /** Records the length of a PIN that has just been verified. */
+    static void rememberLength(SharedPreferences prefs, int length) {
+        if (pinLength(prefs) != length) prefs.edit().putInt("pin_len", length).apply();
     }
 
     static boolean verify(SharedPreferences prefs, String pin) {

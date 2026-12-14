@@ -60,7 +60,14 @@ WHAT TO TEST - the behaviour that must not have changed
   Finishing with 3:42 left must still show 3:42 throughout.
 - Let a timer run out without finishing. It should go to the celebration on its
   own; I DID IT! is only for advancing early.
-- Confirm Parent Unlock still asks for the PIN.
+- Confirm Parent Unlock still asks for the PIN, now on the number pad:
+  - On the countdown, a quick tap on the lock (top left) only shows a hint.
+    Holding it for 2 seconds fills a ring and opens the pad.
+  - The pad opens Morning Mission as soon as the last digit is right; there is
+    no Continue button. An existing PIN still works.
+  - Five wrong PINs in a row pause the pad for 30 seconds.
+  - Right after a correct PIN, Grown-Ups and Edit Routine open without asking
+    again for 5 minutes. Starting the morning (kid lock on) forgets that at once.
 - Confirm neither Play Again nor Back to Home leaves kid mode.
 
 Do not provision Device Owner / Full Kid Lock until standard mode and Parent

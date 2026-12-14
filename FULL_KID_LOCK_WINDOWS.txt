@@ -16,6 +16,6 @@ been set up with an account. A dedicated or freshly reset device is the safest
 place to test Full Kid Lock.
 
 Leaving the app always requires the Grown-Ups PIN, whether or not Device Owner is
-provisioned. Unlocking does not clear the morning: the countdown keeps running
+provisioned: hold the lock for 2 seconds, then type the PIN on the number pad. Unlocking does not clear the morning: the countdown keeps running
 and completed tasks stay completed, so a grown-up checking something does not
 cost a child their progress. Home then offers a way straight back in.
